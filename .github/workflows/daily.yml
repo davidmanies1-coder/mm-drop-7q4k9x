@@ -1,0 +1,41 @@
+name: daily-post
+on:
+  schedule:
+    - cron: "15 2 * * *"     # 6:15 PM Pacific (winter time). GitHub may start it 5-20 min late.
+    - cron: "0 17 * * *"     # 9 AM Pacific: stats report
+  workflow_dispatch:          # "Run workflow" button to post right now
+permissions:
+  contents: write
+jobs:
+  post:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '15 2 * * *'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests
+      - run: python post.py
+        env:
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      - name: delete posted video and wipe it from history
+        if: always()
+        run: |
+          git config user.name "autopost"; git config user.email "autopost@users.noreply.github.com"
+          git checkout -q --orphan clean
+          git rm -q --cached --ignore-unmatch queue/*.mp4 || true
+          rm -f queue/*.mp4
+          git commit -qm "scripts only"
+          git push -qf origin clean:${{ github.ref_name }}
+  stats:
+    if: github.event.schedule == '0 17 * * *'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests && python stats.py
+        env:
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
